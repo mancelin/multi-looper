@@ -1049,7 +1049,7 @@ test("a legacy stored `image` field is migrated to extra media", async ({ page }
   await expect(page.getByTitle("Rename loop")).toHaveCount(1);
   // key detection writes the track back when it lands; let it, so it can't
   // overwrite the rewrite below
-  await expect(page.getByTestId("pitch-key")).toHaveText(/major|minor/);
+  await expect(page.getByTestId("pitch-key")).toHaveText(/^[A-G][#b]?m?$/);
 
   // rewrite the guest library the way a pre-extraMedia build wrote it
   await page.evaluate((b64) => {

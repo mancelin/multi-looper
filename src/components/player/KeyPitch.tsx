@@ -7,6 +7,7 @@ import {
   detectKeyFromUrl,
   fmtPitch,
   keyName,
+  keyShort,
   PITCH_RANGE,
   transposeKey,
 } from "@/lib/musicKey";
@@ -38,8 +39,8 @@ function useKeyDetection(track: Track): boolean {
 }
 
 /**
- * Key readout and pitch shift: a semitone slider centered on the track's own
- * key (0 = as recorded), showing the key it lands in, plus a reset.
+ * Key readout and pitch shift: -/+ step the track a semitone from its own key
+ * (0 = as recorded), the readout shows the key it lands in, plus a reset.
  */
 export function KeyPitch({ track }: { track: Track }) {
   const detecting = useKeyDetection(track);
@@ -49,14 +50,14 @@ export function KeyPitch({ track }: { track: Track }) {
   const label = !isFile
     ? "Not for YouTube"
     : key
-      ? keyName(transposeKey(key, pitch))
+      ? keyShort(transposeKey(key, pitch))
       : detecting
         ? "Detecting…"
         : "Unknown key";
 
   return (
     <div
-      className="flex min-w-0 max-w-[420px] flex-1 basis-[280px] items-center gap-[10px] rounded-[11px] border border-white/8 bg-panel-2 px-[14px] py-2"
+      className="flex flex-none items-center gap-2 rounded-[11px] border border-white/8 bg-panel-2 px-[14px] py-2"
       title={
         isFile
           ? key
@@ -66,33 +67,30 @@ export function KeyPitch({ track }: { track: Track }) {
       }
     >
       <NoteIcon size={16} className="flex-none text-muted" />
-      <span className="flex-none text-[9.5px] font-semibold tracking-[.1em] text-muted-3">KEY</span>
-      <input
-        type="range"
-        min={-PITCH_RANGE}
-        max={PITCH_RANGE}
-        step={1}
-        value={pitch}
-        disabled={!isFile}
-        list="pitch-center"
-        onChange={(e) => player.applyPitch(parseInt(e.target.value, 10))}
-        aria-label="Pitch shift (semitones)"
-        data-testid="pitch-slider"
-        className="h-1 min-w-0 flex-1 accent-accent disabled:opacity-40"
-      />
-      <datalist id="pitch-center">
-        <option value={0} />
-      </datalist>
-      <div className="flex flex-none flex-col items-end leading-tight">
-        <span data-testid="pitch-key" className="text-[12.5px] font-semibold text-ink">
+      <StepButton
+        label="Lower pitch a semitone"
+        disabled={!isFile || pitch <= -PITCH_RANGE}
+        onClick={() => player.applyPitch(pitch - 1)}
+      >
+        −
+      </StepButton>
+      <div className="flex min-w-[72px] items-baseline justify-center gap-[10px] whitespace-nowrap">
+        <span data-testid="pitch-key" className="text-[13px] font-semibold text-ink">
           {label}
         </span>
-        {isFile && (
-          <span data-testid="pitch-value" className="tno text-[10.5px] text-muted">
+        {isFile && pitch !== 0 && (
+          <span data-testid="pitch-value" className="tno text-[11px] text-muted">
             {fmtPitch(pitch)} st
           </span>
         )}
       </div>
+      <StepButton
+        label="Raise pitch a semitone"
+        disabled={!isFile || pitch >= PITCH_RANGE}
+        onClick={() => player.applyPitch(pitch + 1)}
+      >
+        +
+      </StepButton>
       <button
         onClick={() => player.applyPitch(0)}
         disabled={!pitch}
@@ -102,5 +100,29 @@ export function KeyPitch({ track }: { track: Track }) {
         Reset
       </button>
     </div>
+  );
+}
+
+function StepButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className="flex h-7 w-7 flex-none cursor-pointer items-center justify-center rounded-[7px] border border-white/9 bg-field-2 text-[16px] font-semibold leading-none text-ink hover:border-accent disabled:cursor-default disabled:opacity-35 disabled:hover:border-white/9"
+    >
+      {children}
+    </button>
   );
 }

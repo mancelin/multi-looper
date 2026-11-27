@@ -23,6 +23,11 @@ export function keyName(k: SongKey): string {
   return `${NAMES[((k.tonic % 12) + 12) % 12]} ${k.minor ? "minor" : "major"}`;
 }
 
+/** Short chord-chart form: "C", "F#", "Am". */
+export function keyShort(k: SongKey): string {
+  return NAMES[((k.tonic % 12) + 12) % 12] + (k.minor ? "m" : "");
+}
+
 /** The key the track sounds in once shifted by `semitones`. */
 export function transposeKey(k: SongKey, semitones: number): SongKey {
   return { tonic: (((k.tonic + semitones) % 12) + 12) % 12, minor: k.minor };

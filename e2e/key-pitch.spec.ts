@@ -28,16 +28,19 @@ test("detects the key, shifts it by semitones, persists, and resets", async ({ p
 
   const key = page.getByTestId("pitch-key");
   const value = page.getByTestId("pitch-value");
-  const slider = page.getByTestId("pitch-slider");
+  const down = page.getByRole("button", { name: "Lower pitch a semitone" });
+  const up = page.getByRole("button", { name: "Raise pitch a semitone" });
   const reset = page.getByRole("button", { name: "Reset" });
 
-  await expect(key).toHaveText("C major", { timeout: 10_000 });
-  await expect(value).toHaveText("0 st");
+  await expect(key).toHaveText("C", { timeout: 10_000 });
+  await expect(value).toHaveCount(0); // no offset shown at the original key
   await expect(reset).toBeDisabled();
 
-  // up two semitones: the readout follows the slider, centered on C major
-  await slider.fill("2");
-  await expect(key).toHaveText("D major");
+  // up two semitones: the readout shows the key it lands in
+  await up.click();
+  await expect(key).toHaveText("C#");
+  await up.click();
+  await expect(key).toHaveText("D");
   await expect(value).toHaveText("+2 st");
   await expect(reset).toBeEnabled();
 
@@ -51,18 +54,16 @@ test("detects the key, shifts it by semitones, persists, and resets", async ({ p
 
   // detected key and shift are saved with the track
   await page.reload();
-  await expect(key).toHaveText("D major");
+  await expect(key).toHaveText("D");
   await expect(value).toHaveText("+2 st");
-  await expect(slider).toHaveValue("2");
 
-  await slider.fill("-3");
-  await expect(key).toHaveText("A major");
+  for (let i = 0; i < 5; i++) await down.click();
+  await expect(key).toHaveText("A");
   await expect(value).toHaveText("-3 st");
 
   await reset.click();
-  await expect(key).toHaveText("C major");
-  await expect(value).toHaveText("0 st");
-  await expect(slider).toHaveValue("0");
+  await expect(key).toHaveText("C");
+  await expect(value).toHaveCount(0); // no offset shown at the original key
   await expect(reset).toBeDisabled();
 });
 
@@ -73,7 +74,7 @@ test("an unshifted track never builds the audio graph", async ({ page }) => {
     mimeType: "audio/wav",
     buffer: makeChordWav(),
   });
-  await expect(page.getByTestId("pitch-key")).toHaveText("C major", { timeout: 10_000 });
+  await expect(page.getByTestId("pitch-key")).toHaveText("C", { timeout: 10_000 });
   await page.getByRole("button", { name: "Play" }).click();
   await expect(page.getByTestId("time")).not.toHaveText("0:00.000", { timeout: 5000 });
   await page.getByRole("button", { name: "Pause" }).click();
@@ -89,7 +90,8 @@ test("YouTube tracks show the key control disabled", async ({ page }) => {
   await url.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await url.press("Enter");
   await expect(page.getByTestId("pitch-key")).toHaveText("Not for YouTube");
-  await expect(page.getByTestId("pitch-slider")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Raise pitch a semitone" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Lower pitch a semitone" })).toBeDisabled();
 });
 
 test("the key and shift sync to the account and the synced media plays shifted", async ({
@@ -113,9 +115,11 @@ test("the key and shift sync to the account and the synced media plays shifted",
     mimeType: "audio/wav",
     buffer: makeChordWav(),
   });
-  await expect(page.getByTestId("pitch-key")).toHaveText("C major", { timeout: 10_000 });
-  await page.getByTestId("pitch-slider").fill("5");
-  await expect(page.getByTestId("pitch-key")).toHaveText("F major");
+  await expect(page.getByTestId("pitch-key")).toHaveText("C", { timeout: 10_000 });
+  for (let i = 0; i < 5; i++) {
+    await page.getByRole("button", { name: "Raise pitch a semitone" }).click();
+  }
+  await expect(page.getByTestId("pitch-key")).toHaveText("F");
 
   // the record carries both the detected key and the shift
   await expect
@@ -134,8 +138,8 @@ test("the key and shift sync to the account and the synced media plays shifted",
   // a fresh load comes from PocketBase: the media is cross-origin now, and
   // must still play through the shifter (a non-CORS element would be silent)
   await page.reload();
-  await expect(page.getByTestId("pitch-key")).toHaveText("F major");
-  await expect(page.getByTestId("pitch-slider")).toHaveValue("5");
+  await expect(page.getByTestId("pitch-key")).toHaveText("F");
+  await expect(page.getByTestId("pitch-value")).toHaveText("+5 st");
   await page.getByRole("button", { name: "Play" }).click();
   await expect(page.getByTestId("time")).not.toHaveText("0:00.000", { timeout: 5000 });
   await expect
