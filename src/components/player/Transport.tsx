@@ -6,6 +6,7 @@ import { player } from "@/lib/player/controller";
 import { fmt, fmtS, parseTime } from "@/lib/time";
 import type { Track } from "@/lib/types";
 import { useUi } from "@/store/ui";
+import { KeyPitch } from "./KeyPitch";
 
 export function Transport({ track }: { track: Track }) {
   const playing = useUi((s) => s.playing);
@@ -61,8 +62,8 @@ export function Transport({ track }: { track: Track }) {
   );
 }
 
-/** Playback speed and volume, the last row of the player column. */
-export function SpeedVolume() {
+/** Playback speed, key/pitch and volume, the last row of the player column. */
+export function SpeedVolume({ track }: { track: Track }) {
   const rate = useUi((s) => s.rate);
   const volume = useUi((s) => s.volume);
   const rateRef = useRef<HTMLInputElement>(null);
@@ -126,6 +127,8 @@ export function SpeedVolume() {
           1×
         </button>
       </div>
+
+      <KeyPitch track={track} />
 
       <div className="flex min-w-0 max-w-[240px] flex-1 basis-[160px] items-center gap-[10px] rounded-[11px] border border-white/8 bg-panel-2 px-[14px] py-2">
         <button

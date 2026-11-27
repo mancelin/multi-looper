@@ -1,3 +1,5 @@
+import type { SongKey } from "./musicKey";
+
 export type TrackKind = "file" | "youtube";
 
 /**
@@ -54,6 +56,10 @@ export interface Track {
   sortOrder?: number;
   peaks?: number[];
   thumb?: string;
+  /** detected musical key; absent until detected (file tracks only) */
+  songKey?: SongKey;
+  /** playback pitch shift in semitones (file tracks only); absent = 0 */
+  pitch?: number;
   /** timed extra-media segments partitioning the track; absent when it has none */
   extraMedia?: ExtraMediaSegment[];
   /** playable media URL: object URL for fresh uploads, PocketBase file URL when synced */

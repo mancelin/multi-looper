@@ -1047,6 +1047,9 @@ test("a legacy stored `image` field is migrated to extra media", async ({ page }
   await page.goto("/");
   await uploadWav(page, 3);
   await expect(page.getByTitle("Rename loop")).toHaveCount(1);
+  // key detection writes the track back when it lands; let it, so it can't
+  // overwrite the rewrite below
+  await expect(page.getByTestId("pitch-key")).toHaveText(/major|minor/);
 
   // rewrite the guest library the way a pre-extraMedia build wrote it
   await page.evaluate((b64) => {

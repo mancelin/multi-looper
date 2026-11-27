@@ -178,6 +178,9 @@ export function VideoPanel({
         <video
           ref={videoElRef}
           playsInline
+          // CORS-fetched so the pitch shifter's Web Audio graph can read
+          // PocketBase-hosted media (a cross-origin element would play silent)
+          crossOrigin="anonymous"
           onLoadedMetadata={() => player.onLoadedMetadata()}
           className="absolute inset-0 h-full w-full bg-black object-contain"
           style={{ display: track.kind === "file" ? "block" : "none" }}

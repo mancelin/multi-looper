@@ -79,7 +79,7 @@ export function PlayerMain({ track }: { track: Track }) {
       </div>
       <LoopStrip track={track} />
       <LoopTrim track={track} />
-      <SpeedVolume />
+      <SpeedVolume track={track} />
     </main>
   );
 }

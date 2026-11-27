@@ -8,6 +8,7 @@ import { clearExtraMediaHeights } from "@/lib/extraMediaSize";
 import { clearAllMedia } from "@/lib/mediaStore";
 import { pb } from "@/lib/pb";
 import { player } from "@/lib/player/controller";
+import { isSongKey } from "@/lib/musicKey";
 import { migrateExtraMedia, type Track } from "@/lib/types";
 import { clearGuestLibrary } from "./guestPersist";
 import { useLibrary } from "./library";
@@ -52,6 +53,8 @@ function recordToTrack(r: RecordModel): Track {
     extraMedia: (r.extraMedia as Track["extraMedia"]) || undefined,
     // legacy field, folded into extraMedia by migrateExtraMedia
     image: (r.image as string) || undefined,
+    songKey: isSongKey(r.songKey) ? r.songKey : undefined,
+    pitch: (r.pitch as number) || undefined,
     videoId: (r.videoId as string) || undefined,
     url: media ? pb.files.getURL(r, media) : undefined,
   } as Track);
@@ -77,6 +80,8 @@ function trackPayload(t: Track): Record<string, unknown> {
     // cleared on the first write back: superseded by extraMedia
     image: "",
     videoId: t.videoId ?? "",
+    songKey: t.songKey ?? null,
+    pitch: t.pitch ?? 0,
   };
 }
 

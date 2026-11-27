@@ -1,9 +1,11 @@
 "use client";
 
+import { clampPitch } from "@/lib/musicKey";
 import { activeLoop, type Track } from "@/lib/types";
 import { YT_PLACEHOLDER_TITLE } from "@/lib/youtube";
 import { currentTrack, useLibrary } from "@/store/library";
 import { useUi } from "@/store/ui";
+import { pitchGraph } from "./pitchShift";
 
 /* Minimal YouTube IFrame API surface used by the controller. */
 interface YTPlayer {
@@ -271,6 +273,7 @@ class PlaybackController {
       this.videoEl.playbackRate = rate;
       this.videoEl.preservesPitch = true;
       this.pushVolume();
+      this.pushPitch(); // a play press is a user gesture: the audio graph may start here
       void this.videoEl.play().catch(() => {});
     }
     this.startTick();
@@ -344,13 +347,38 @@ class PlaybackController {
   /** Applies the stored volume to whichever backend is live. */
   private pushVolume(): void {
     const v = useUi.getState().volume;
-    if (this.videoEl) this.videoEl.volume = v;
+    // once captured by the pitch graph the element's volume is the graph's gain
+    if (pitchGraph.active) pitchGraph.setVolume(v);
+    else if (this.videoEl) this.videoEl.volume = v;
     if (this.yt && this.ytReady) {
       try {
         this.yt.unMute(); // YouTube can start muted (e.g. autoplay policy)
         this.yt.setVolume(Math.round(v * 100));
       } catch {}
     }
+  }
+
+  // ---------- pitch ----------
+
+  /**
+   * Shifts the current track by `semitones` (clamped to the slider range,
+   * whole semitones) and stores it on the track. File tracks only: the
+   * YouTube IFrame player exposes no audio to process.
+   */
+  applyPitch(semitones: number): void {
+    const c = this.track();
+    if (!c || c.kind !== "file") return;
+    const p = clampPitch(semitones);
+    if ((c.pitch ?? 0) !== p) useLibrary.getState().patchTrack(c.id, { pitch: p || undefined });
+    this.pushPitch();
+  }
+
+  /** Applies the current track's stored shift to the media element. */
+  private pushPitch(): void {
+    const c = this.track();
+    if (!this.videoEl) return;
+    const p = c?.kind === "file" ? clampPitch(c.pitch ?? 0) : 0;
+    pitchGraph.apply(this.videoEl, p, useUi.getState().volume);
   }
 
   // ---------- track switching ----------
@@ -376,6 +404,7 @@ class PlaybackController {
         this.videoEl.load();
       }
     }
+    this.pushPitch();
     if (c.kind === "youtube") {
       this.ytPendingPlay = autoplay;
       this.ensureYt(c);
