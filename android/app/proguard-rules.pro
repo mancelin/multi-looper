@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 -renamesourcefileattribute SourceFile
+
+# Move renamed classes into one package for a smaller DEX (default from AGP 9).
+# Kept classes (Capacitor plugins, looked up by name) keep their package.
+-repackageclasses
