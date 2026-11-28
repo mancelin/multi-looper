@@ -51,10 +51,6 @@ android-sync:
     NEXT_PUBLIC_POCKETBASE_URL=https://pb.multi-looper.com bun run build
     bunx cap sync android
 
-# Debug APK → android/app/build/outputs/apk/debug/app-debug.apk
-android-apk: android-sync
-    cd android && ./gradlew assembleDebug
-
 # One-time: create the release keystore and android/keystore.properties.
 # The keystore lives outside the repo so `git clean` can't take it. Back it up:
 # losing it means Play won't accept updates signed with a new key (unless
@@ -91,14 +87,14 @@ android-keystore:
     echo "properties $props (gitignored)"
 
 # Signed release bundle for Play → android/app/build/outputs/bundle/release/app-release.aab
-android-bundle:
+android-release:
     @test -f android/keystore.properties || { echo "android/keystore.properties missing. Run: just android-keystore"; exit 1; }
     just android-sync
     cd android && ./gradlew bundleRelease
     @echo "→ android/app/build/outputs/bundle/release/app-release.aab"
 
 # Build + install + launch on connected device/emulator
-android-run: android-sync
+android-run-debug: android-sync
     bunx cap run android
 
 # Open the Android project in Android Studio

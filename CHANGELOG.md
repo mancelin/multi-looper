@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.11 (2026-11-28)
+
+### Features
+- **Key detection and pitch shift**: local files and recordings show their detected musical key, and -/+ buttons shift the pitch by semitones (up to an octave either way) to play along in another key. Reset returns to the original key, and the shift is saved with the track
+- The home screen, top bar and add-track menu now say you can upload a local audio or video file, with examples of supported formats
+
 ## v1.10 (2026-11-16)
 
 ### Features
