@@ -83,7 +83,7 @@ export function AddTrackModal() {
           <Row
             icon={<UploadIcon />}
             label="Local file"
-            hint="Audio or video file"
+            hint="Audio (MP3, WAV…) or video (MP4, WebM…)"
             testId="add-file"
             onClick={() => fileRef.current?.click()}
           />

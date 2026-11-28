@@ -33,7 +33,7 @@ export function EmptyState() {
         </h1>
         <p className="mb-0 mt-3 max-w-[460px] text-[15px] leading-[1.6] text-muted">
           Drop in a track, mark an A–B section, and practice it on repeat, slowed
-          down, pitch intact. Start with a YouTube link, your own audio, or a take straight from your mic.
+          down, pitch intact. Start with a YouTube link, a local audio or video file, or a take straight from your mic.
         </p>
 
         <div className="mt-[34px] flex w-full flex-wrap justify-center gap-4">
@@ -72,10 +72,10 @@ export function EmptyState() {
               <span className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-[rgba(147,197,253,.25)] bg-[rgba(147,197,253,.1)] text-src-audio">
                 <UploadIcon size={19} />
               </span>
-              <span className="text-[15px] font-semibold text-ink">Upload audio</span>
+              <span className="text-[15px] font-semibold text-ink">Upload local file</span>
             </div>
             <p className="mb-[14px] mt-0 text-[12.5px] leading-[1.5] text-muted-3">
-              MP3, WAV, or any audio file from your device.
+              Audio (MP3, WAV, FLAC, OGG…) or video (MP4, WebM, MOV…) from your device.
             </p>
             <div className="flex h-10 w-full items-center justify-center gap-2 rounded-[9px] border border-[rgba(94,234,212,.25)] bg-[rgba(94,234,212,.06)] text-[13px] font-semibold text-accent">
               <PlusIcon size={15} />

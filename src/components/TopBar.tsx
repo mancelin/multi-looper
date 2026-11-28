@@ -88,7 +88,7 @@ export function TopBar() {
         <button
           onClick={() => fileRef.current?.click()}
           className="hidden h-[38px] flex-none cursor-pointer items-center gap-[7px] rounded-[9px] border border-white/9 bg-field px-[13px] text-[13px] font-medium text-ink min-[480px]:flex"
-          title="Upload file"
+          title="Upload a local audio (MP3, WAV, FLAC…) or video (MP4, WebM, MOV…) file"
         >
           <UploadIcon />
           <span className="hidden sm:inline">Upload file</span>
