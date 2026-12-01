@@ -5,6 +5,7 @@ import { setSegmentMedia } from "@/lib/extraMediaEdit";
 import { firstImageFile, imageFileToDataUrl } from "@/lib/image";
 import { player } from "@/lib/player/controller";
 import type { Track } from "@/lib/types";
+import { BassTab } from "./BassTab";
 import { ExtraMediaPanel } from "./ExtraMediaPanel";
 import { ExtraMediaTimes } from "./ExtraMediaTimes";
 import { LoopStrip } from "./LoopStrip";
@@ -71,6 +72,7 @@ export function PlayerMain({ track }: { track: Track }) {
       <ExtraMediaPanel track={track} />
       <VideoPanel track={track} mainRef={mainRef} />
       <Waveform track={track} />
+      <BassTab track={track} />
       <ExtraMediaTimes track={track} />
       {/* one line when it fits; the set-A/B group wraps under the transport otherwise */}
       <div className="flex flex-wrap items-center gap-x-[18px] gap-y-3 px-4 pt-[14px] sm:px-[26px]">

@@ -48,6 +48,8 @@ export interface UiState {
   /** the extra-media times menu is unfolded; folded by default so the strip
    *  costs one header row until someone actually wants to retime something */
   extraTimesOpen: boolean;
+  /** the auto-transcribed bass tab under the waveform is unfolded */
+  bassTabOpen: boolean;
 
   account: Account | null;
   accountMenuOpen: boolean;
@@ -85,6 +87,7 @@ export interface UiState {
   askRemoveExtraMedia: (trackId: string, segId: string, mode?: "media" | "segment") => void;
   closeExtraMediaConfirm: () => void;
   toggleExtraTimes: () => void;
+  toggleBassTab: () => void;
 
   setAccount: (a: Account | null) => void;
   setAccountMenuOpen: (v: boolean) => void;
@@ -124,6 +127,7 @@ export const useUi = create<UiState>()((set) => ({
   confirmRemoveLoop: null,
   confirmExtraMedia: null,
   extraTimesOpen: false,
+  bassTabOpen: false,
 
   account: null,
   accountMenuOpen: false,
@@ -161,6 +165,7 @@ export const useUi = create<UiState>()((set) => ({
     set({ confirmExtraMedia: { trackId, segId, mode } }),
   closeExtraMediaConfirm: () => set({ confirmExtraMedia: null }),
   toggleExtraTimes: () => set((s) => ({ extraTimesOpen: !s.extraTimesOpen })),
+  toggleBassTab: () => set((s) => ({ bassTabOpen: !s.bassTabOpen })),
 
   setAccount: (a) => set(a ? { account: a } : { account: null, storageUsed: null }),
   setAccountMenuOpen: (v) => set({ accountMenuOpen: v }),
