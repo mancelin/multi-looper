@@ -8,7 +8,7 @@ import {
   toTab,
   transcribeBassFromUrl,
 } from "@/lib/bassTab";
-import { clampPitch, fmtPitch } from "@/lib/musicKey";
+import { clampPitch } from "@/lib/musicKey";
 import { player } from "@/lib/player/controller";
 import { activeLoop, type Track } from "@/lib/types";
 import { useUi } from "@/store/ui";
@@ -61,47 +61,44 @@ export function BassTab({ track }: { track: Track }) {
   const pitch = isFile ? clampPitch(track.pitch ?? 0) : 0;
   const tab = useMemo(() => (notes ? toTab(notes, pitch) : []), [notes, pitch]);
 
-  const status = !isFile
-    ? "Not for YouTube"
-    : !open
-      ? ""
-      : notes === undefined
-        ? "Transcribing…"
-        : notes === null
-          ? "Couldn't read the audio"
-          : `${tab.length} ${tab.length === 1 ? "note" : "notes"}${pitch ? ` · shifted ${fmtPitch(pitch)} st` : ""}`;
-
   return (
     <div className="px-4 pt-3 sm:px-[26px]">
       <div className="rounded-[12px] border border-white/8 bg-panel-2">
-        <button
-          onClick={toggle}
-          data-testid="bass-tab-toggle"
-          title={open ? "Hide the bass tab" : "Show the bass tab"}
-          aria-expanded={open}
-          className="flex w-full cursor-pointer items-center gap-[11px] border-none bg-transparent px-[14px] py-[7px] text-left"
-        >
-          <span
-            className="flex h-[18px] w-[18px] items-center justify-center text-muted transition-transform"
-            style={{ transform: open ? "rotate(0deg)" : "rotate(-90deg)" }}
+        <div className="flex items-center gap-[11px] px-[14px] py-[7px]">
+          <button
+            onClick={toggle}
+            data-testid="bass-tab-toggle"
+            title={open ? "Hide the tab" : "Show the tab"}
+            aria-expanded={open}
+            className="flex flex-1 cursor-pointer items-center gap-[11px] border-none bg-transparent p-0 text-left"
           >
-            <svg viewBox="0 0 16 16" width="12" height="12" fill="none">
-              <path
-                d="M4 6l4 4 4-4"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
-          <span className="flex items-baseline gap-[9px]">
-            <span className="text-[9.5px] font-semibold tracking-[.1em] text-muted-3">BASS TAB</span>
-            <span data-testid="bass-tab-status" className="tno text-[10px] text-muted-5">
-              {status}
+            <span
+              className="flex h-[18px] w-[18px] items-center justify-center text-muted transition-transform"
+              style={{ transform: open ? "rotate(0deg)" : "rotate(-90deg)" }}
+            >
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none">
+                <path
+                  d="M4 6l4 4 4-4"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </span>
-          </span>
-        </button>
+            <span className="text-[9.5px] font-semibold tracking-[.1em] text-muted-3">TAB</span>
+          </button>
+          {/* the instrument the tab is transcribed for; bass is the only one so far */}
+          <select
+            value="bass"
+            onChange={() => {}}
+            aria-label="Tab instrument"
+            data-testid="tab-instrument"
+            className="h-[27px] flex-none cursor-pointer rounded-[9px] border border-white/10 bg-field-2 px-[10px] text-[12px] font-semibold text-ink-2 outline-none hover:border-accent focus:border-accent"
+          >
+            <option value="bass">Bass</option>
+          </select>
+        </div>
 
         {open && (
           <div className="px-[14px] pb-[12px] pt-[2px]">

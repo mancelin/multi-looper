@@ -19,9 +19,9 @@ test("transcribes a file track's bass line into a tab that follows the playhead"
   await expect(page.getByTestId("bass-tab")).toHaveCount(0); // folded: nothing decoded
 
   await toggle.click();
-  await expect(page.getByTestId("bass-tab-status")).toHaveText("4 notes", { timeout: 10_000 });
+  await expect(page.getByTestId("tab-instrument")).toHaveValue("bass");
   const notes = page.getByTestId("bass-note");
-  await expect(notes).toHaveCount(4);
+  await expect(notes).toHaveCount(4, { timeout: 10_000 });
   expect(await notes.evaluateAll((els) => els.map((e) => Number(e.dataset.midi)))).toEqual(LINE);
   await expect(notes).toHaveText(["0", "3", "2", "0"]);
   expect(await notes.evaluateAll((els) => els.map((e) => Number(e.dataset.string)))).toEqual([
@@ -32,7 +32,6 @@ test("transcribes a file track's bass line into a tab that follows the playhead"
   await page.getByRole("button", { name: "Raise pitch a semitone" }).click();
   await page.getByRole("button", { name: "Raise pitch a semitone" }).click();
   await expect(notes.first()).toHaveAttribute("data-midi", "35");
-  await expect(page.getByTestId("bass-tab-status")).toHaveText("4 notes · shifted +2 st");
 
   // clicking right of the playhead seeks forward
   const tab = page.getByTestId("bass-tab");
@@ -57,8 +56,8 @@ test("a driving eighth-note riff keeps every repeated pluck and stays on one str
     buffer: makeBassWav(riff, 0.17, 0.03),
   });
   await page.getByTestId("bass-tab-toggle").click();
-  await expect(page.getByTestId("bass-tab-status")).toHaveText("32 notes", { timeout: 10_000 });
   const notes = page.getByTestId("bass-note");
+  await expect(notes).toHaveCount(32, { timeout: 10_000 });
   expect(await notes.evaluateAll((els) => els.map((e) => Number(e.dataset.midi)))).toEqual(riff);
   expect(new Set(await notes.evaluateAll((els) => els.map((e) => e.dataset.string)))).toEqual(
     new Set(["1"]),
@@ -72,7 +71,6 @@ test("YouTube tracks can't be transcribed", async ({ page }) => {
   await url.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await url.press("Enter");
   await page.getByTestId("bass-tab-toggle").click();
-  await expect(page.getByTestId("bass-tab-status")).toHaveText("Not for YouTube");
   await expect(page.getByText("YouTube doesn't expose its audio")).toBeVisible();
   await expect(page.getByTestId("bass-tab")).toHaveCount(0);
 });
