@@ -61,6 +61,9 @@ export function BassTab({ track }: { track: Track }) {
   const pitch = isFile ? clampPitch(track.pitch ?? 0) : 0;
   const tab = useMemo(() => (notes ? toTab(notes, pitch) : []), [notes, pitch]);
 
+  // YouTube's IFrame player exposes no audio, so there is nothing to transcribe
+  if (!isFile) return null;
+
   return (
     <div className="px-4 pt-3 sm:px-[26px]">
       <div className="rounded-[12px] border border-white/8 bg-panel-2">
@@ -102,9 +105,7 @@ export function BassTab({ track }: { track: Track }) {
 
         {open && (
           <div className="px-[14px] pb-[12px] pt-[2px]">
-            {!isFile ? (
-              <Note>YouTube doesn&apos;t expose its audio, so its bass can&apos;t be transcribed.</Note>
-            ) : notes === undefined ? (
+            {notes === undefined ? (
               <Note>Listening for the bass line…</Note>
             ) : notes === null ? (
               <Note>This track&apos;s audio couldn&apos;t be decoded.</Note>

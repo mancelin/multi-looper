@@ -64,13 +64,13 @@ test("a driving eighth-note riff keeps every repeated pluck and stays on one str
   );
 });
 
-test("YouTube tracks can't be transcribed", async ({ page }) => {
+test("YouTube tracks have no tab section", async ({ page }) => {
   await page.route(/youtube\.com|ytimg\.com|youtube-nocookie/, (r) => r.abort());
   await page.goto("/");
   const url = page.getByPlaceholder("youtube.com/watch?v=…");
   await url.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await url.press("Enter");
-  await page.getByTestId("bass-tab-toggle").click();
-  await expect(page.getByText("YouTube doesn't expose its audio")).toBeVisible();
-  await expect(page.getByTestId("bass-tab")).toHaveCount(0);
+  await expect(page.getByTestId("waveform")).toBeVisible();
+  await expect(page.getByTestId("bass-tab-toggle")).toHaveCount(0);
+  await expect(page.getByTestId("tab-instrument")).toHaveCount(0);
 });
