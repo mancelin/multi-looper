@@ -62,6 +62,25 @@ test("a driving eighth-note riff keeps every repeated pluck and stays on one str
   expect(new Set(await notes.evaluateAll((els) => els.map((e) => e.dataset.string)))).toEqual(
     new Set(["1"]),
   );
+
+  // rhythm under the strings: every note an eighth, beamed four to a half bar,
+  // and a bar line every eight notes (the riff changes note on the downbeat)
+  const rhythm = page.getByTestId("bass-rhythm");
+  await expect(rhythm).toHaveAttribute("data-beams", "1".repeat(32));
+  await expect(rhythm).toHaveAttribute("data-groups", "8");
+  expect(Number(await rhythm.getAttribute("data-bars"))).toBeGreaterThanOrEqual(4);
+});
+
+test("a short clip with no tempo gets a tab without rhythm notation", async ({ page }) => {
+  await page.goto("/");
+  await page.setInputFiles('input[type="file"]', {
+    name: "short.wav",
+    mimeType: "audio/wav",
+    buffer: makeBassWav([33, 36]),
+  });
+  await page.getByTestId("bass-tab-toggle").click();
+  await expect(page.getByTestId("bass-note")).toHaveCount(2, { timeout: 10_000 });
+  await expect(page.getByTestId("bass-rhythm")).toHaveCount(0);
 });
 
 test("YouTube tracks have no tab section", async ({ page }) => {

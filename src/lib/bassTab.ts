@@ -19,6 +19,13 @@ export interface BassNote {
   midi: number;
 }
 
+/** What a transcription yields: the notes, and the beat grid they sit on. */
+export interface BassTranscript {
+  notes: BassNote[];
+  /** beat times, seconds; empty when the clip is too short to find a tempo */
+  beats: number[];
+}
+
 export interface TabNote extends BassNote {
   /** 0 = E (lowest) … 3 = G */
   string: number;
@@ -63,6 +70,10 @@ const ONSET_FAINT = 0.15;
 const ONSET_SIXTEENTH = 1.3;
 /** how hard the beat tracker holds the tempo (Ellis' tightness) */
 const BEAT_TIGHTNESS = 100;
+/** bass-band level, relative to the track's loud parts, under which frames are not pitched */
+const GATE = 0.2;
+/** level a note's loudest frame must reach, relative to the track's loud parts */
+const NOTE_PEAK = 0.45;
 /** time after an onset whose pitch frames are skipped (the attack) */
 const ATTACK = 0.02;
 
@@ -260,10 +271,11 @@ function freeOnsets(rise: Float64Array): number[] {
  * take any clear rise; the sixteenths in between need a strong one, which is
  * what keeps hi-hat and snare bleed between the notes out of the tab.
  */
-export function detectOnsets(x: Float32Array): number[] {
+export function detectOnsets(x: Float32Array): { onsets: number[]; beats: number[] } {
   const rise = onsetEnvelope(x);
   const beats = trackBeats(rise);
-  if (beats.length < 4) return freeOnsets(rise);
+  const sec = (f: number) => (f * O_HOP + O_WIN / 2) / TRACK_RATE;
+  if (beats.length < 4) return { onsets: freeOnsets(rise), beats: [] };
   const near = 3; // ±24 ms around a slot
   const slots: { f: number; r: number; eighth: boolean; on: boolean }[] = [];
   for (let k = 0; k + 1 < beats.length; k++) {
@@ -280,8 +292,10 @@ export function detectOnsets(x: Float32Array): number[] {
   }
   // Inside a driving eighth-note line a pluck can barely rise over the last
   // one's sustain; when most eighths around a slot are plucked, a faint rise
-  // there is taken as a note too. (No pitch, no note: the segment vote still
-  // has to find one.)
+  // there is taken as a note too, and a slot with a pluck on both sides
+  // whatever its rise: a repeated note can be plucked so evenly that its
+  // energy barely moves. (No pitch, no note: the segment vote still has to
+  // find one, so a real rest, where the bass is silent, stays a rest.)
   const eighths = slots.filter((s) => s.eighth);
   const dense = eighths.map((_, i) => {
     let n = 0;
@@ -289,9 +303,10 @@ export function detectOnsets(x: Float32Array): number[] {
     return n >= 6;
   });
   eighths.forEach((s, i) => {
-    if (!s.on && dense[i] && s.r >= ONSET_FAINT) s.on = true;
+    const between = eighths[i - 1]?.on && eighths[i + 1]?.on;
+    if (!s.on && dense[i] && (s.r >= ONSET_FAINT || between)) s.on = true;
   });
-  return slots.filter((s) => s.on).map((s) => (s.f * O_HOP + O_WIN / 2) / TRACK_RATE);
+  return { onsets: slots.filter((s) => s.on).map((s) => sec(s.f)), beats: beats.map(sec) };
 }
 
 /**
@@ -333,26 +348,29 @@ function segmentPitch(runs: { m: number; from: number; to: number }[]): number {
 export async function transcribeSamples(
   x: Float32Array,
   yieldEvery = 800,
-): Promise<BassNote[]> {
+): Promise<BassTranscript> {
   const frameLen = WIN + TAU_MAX;
   const nFrames = Math.max(0, Math.floor((x.length - frameLen) / HOP) + 1);
-  if (!nFrames) return [];
-
-  // loudness per frame, and a gate relative to the track's loud parts so a
-  // quiet recording isn't treated as silence
-  const rms = new Float64Array(nFrames);
-  for (let f = 0; f < nFrames; f++) {
-    let s = 0;
-    const o = f * HOP;
-    for (let j = 0; j < WIN; j++) s += x[o + j] * x[o + j];
-    rms[f] = Math.sqrt(s / WIN);
-  }
-  const sorted = Float64Array.from(rms).sort();
-  const gate = Math.max(1e-4, sorted[Math.floor(sorted.length * 0.9)] * 0.1);
+  if (!nFrames) return { notes: [], beats: [] };
 
   // pitch reads a narrower band than the onsets: guitars and keys leak into
   // the upper part of the rendered band and pull the tracker sharp
   const xp = lowpass(lowpass(x, TRACK_RATE, PITCH_HZ), TRACK_RATE, PITCH_HZ);
+
+  // Loudness of that band per frame, gated against the track's loud parts:
+  // relative, so a quiet recording isn't treated as silence, and taken on the
+  // bass band, so an intro of guitars or keys alone (whose low end is a tenth
+  // of the bass's) doesn't turn into notes.
+  const rms = new Float64Array(nFrames);
+  for (let f = 0; f < nFrames; f++) {
+    let s = 0;
+    const o = f * HOP;
+    for (let j = 0; j < WIN; j++) s += xp[o + j] * xp[o + j];
+    rms[f] = Math.sqrt(s / WIN);
+  }
+  const sorted = Float64Array.from(rms).sort();
+  const loud = sorted[Math.floor(sorted.length * 0.9)];
+  const gate = Math.max(1e-4, loud * GATE);
 
   // fractional MIDI pitch per frame, NaN where unpitched
   const pitch = new Float32Array(nFrames).fill(NaN);
@@ -393,8 +411,10 @@ export async function transcribeSamples(
   const frameAt = (t: number) => Math.round((t * TRACK_RATE - WIN / 2) / HOP);
   const timeOf = (f: number) => (f * HOP + WIN / 2) / TRACK_RATE;
 
-  const onsets = detectOnsets(x);
+  const { onsets, beats } = detectOnsets(x);
   const notes: BassNote[] = [];
+  /** loud plucks the pitch vote couldn't read, settled once their neighbours are known */
+  const unread: { t: number; end: number }[] = [];
   for (let i = 0; i < onsets.length; i++) {
     const t = onsets[i];
     const next = i + 1 < onsets.length ? onsets[i + 1] : timeOf(nFrames - 1);
@@ -410,8 +430,16 @@ export async function transcribeSamples(
       if (last && last.m === m && f - last.to <= 2) last.to = f;
       else runs.push({ m, from: f, to: f });
     }
+    // a note peaks well into the bass's usual level: under that it is the low
+    // end of something else (a guitar intro, a kick drum's tail)
+    let peak = 0;
+    for (let f = f0; f <= f1; f++) peak = Math.max(peak, rms[f]);
+    if (peak < loud * NOTE_PEAK) continue;
     const voted = segmentPitch(runs);
-    if (voted < 0) continue; // a drum hit, not a note
+    if (voted < 0) {
+      unread.push({ t, end: next }); // a drum hit, or a repeat too smeared to read
+      continue;
+    }
     // Frames scatter a third of a semitone around the note, so rounding each
     // one splits the votes between neighbours; the vote picks the octave and
     // rough pitch, the median of the fine pitches (folded onto that octave)
@@ -449,6 +477,39 @@ export async function transcribeSamples(
     notes.push({ t, end: Math.min(end, next), midi: best });
   }
 
+  // An unreadable pluck between two notes of one pitch, right against both,
+  // is that pitch again: inside a driving line the previous note's ring and
+  // the attack blur its first frames, but a bassist doesn't change note for
+  // one eighth and come back unheard.
+  for (const u of unread) {
+    const k = notes.findIndex((n) => n.t > u.t);
+    if (k < 1) continue;
+    const [p, n] = [notes[k - 1], notes[k]];
+    if (p.midi !== n.midi || n.t - p.t > 3 * (u.t - p.t) + 0.05 || u.t - p.t > 0.5) continue;
+    p.end = Math.min(p.end, u.t);
+    notes.splice(k, 0, { t: u.t, end: Math.min(u.end, n.t), midi: p.midi });
+  }
+
+  // A run of one pitch class, note against note, is one note repeated: the
+  // tracker can read some of its plucks an octave off (a strong second
+  // harmonic, or a period spanning two cycles), so the whole run takes the
+  // octave most of its notes were read in.
+  for (let i = 0; i < notes.length; ) {
+    let j = i + 1;
+    while (
+      j < notes.length &&
+      notes[j].midi % 12 === notes[i].midi % 12 &&
+      notes[j].t - notes[j - 1].end < 0.15
+    )
+      j++;
+    const count = new Map<number, number>();
+    for (let k = i; k < j; k++) count.set(notes[k].midi, (count.get(notes[k].midi) ?? 0) + 1);
+    let m = notes[i].midi;
+    for (const [v, c] of count) if (c > count.get(m)! || (c === count.get(m) && v < m)) m = v;
+    for (let k = i; k < j; k++) notes[k].midi = m;
+    i = j;
+  }
+
   // a lone note an octave or a fifth below the same pitch on both sides is
   // the tracker locking onto a harmonic relation (octave slip, or a period
   // spanning two cycles of a strong third harmonic), not the bassist moving
@@ -460,7 +521,69 @@ export async function transcribeSamples(
     if (harmonic(off)) c.midi = p.midi;
     else if (harmonic(c.midi - n.midi)) c.midi = n.midi;
   }
-  return notes;
+  return { notes, beats };
+}
+
+/** A note's rhythm mark: its stem, and how many beams (0 quarter or longer,
+ *  1 eighth, 2 sixteenth) tie it to the notes of its beam group. */
+export interface RhythmMark {
+  t: number;
+  beams: 0 | 1 | 2;
+  /** notes sharing a group number are beamed together (half a bar of 4/4) */
+  group: number;
+}
+
+/**
+ * Rhythm notation for a tab, the way printed tab writes it under the
+ * strings: each note's value from the gap to the next one on the beat grid
+ * (snapped to sixteenths), eighths and sixteenths beamed in half-bar groups,
+ * and bar lines every four beats. Where the bar starts is a guess: a bass line
+ * changes note on the downbeat far more than anywhere else, so the bar phase
+ * is the one most pitch changes land on. Nothing without a beat grid.
+ */
+export function rhythm(
+  notes: { t: number; midi: number }[],
+  beats: number[],
+): { marks: RhythmMark[]; bars: number[] } {
+  if (beats.length < 4 || !notes.length) return { marks: [], bars: [] };
+  const period = (beats[beats.length - 1] - beats[0]) / (beats.length - 1);
+  /** fractional beat index of a time, extrapolated past either end */
+  const beatOf = (t: number) => {
+    if (t <= beats[0]) return (t - beats[0]) / period;
+    let lo = 0;
+    let hi = beats.length - 1;
+    if (t >= beats[hi]) return hi + (t - beats[hi]) / period;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (beats[mid] <= t) lo = mid;
+      else hi = mid;
+    }
+    return lo + (t - beats[lo]) / (beats[hi] - beats[lo]);
+  };
+  const q = notes.map((n) => Math.round(beatOf(n.t) * 4) / 4);
+
+  const votes = [0, 0, 0, 0];
+  for (let i = 0; i < notes.length; i++) {
+    const changed = i === 0 || notes[i].midi !== notes[i - 1].midi;
+    if (changed && Number.isInteger(q[i])) votes[((q[i] % 4) + 4) % 4]++;
+  }
+  const phase = votes.indexOf(Math.max(...votes));
+
+  const marks = notes.map((n, i): RhythmMark => {
+    // the last note has nothing after it: it keeps the value of the one before
+    const len = i + 1 < notes.length ? q[i + 1] - q[i] : i ? q[i] - q[i - 1] : 1;
+    const beams = len <= 0.25 ? 2 : len < 1 ? 1 : 0;
+    return { t: n.t, beams, group: Math.floor((q[i] - phase) / 2) };
+  });
+  const bars: number[] = [];
+  // from the bar the first note falls in, so it gets its opening line
+  const first = Math.floor(beatOf(notes[0].t)) - 3;
+  const last = Math.ceil(beatOf(notes[notes.length - 1].t));
+  for (let b = first; b <= last; b++) {
+    if ((((b - phase) % 4) + 4) % 4) continue;
+    bars.push(b < 0 ? beats[0] + b * period : b < beats.length ? beats[b] : beats[beats.length - 1] + (b - beats.length + 1) * period);
+  }
+  return { marks, bars };
 }
 
 /**
@@ -498,7 +621,7 @@ export function toTab(notes: BassNote[], shift = 0): TabNote[] {
  * RENDER_RATE, decimates it to TRACK_RATE, and transcribes the bass. Null
  * when the media can't be decoded.
  */
-export async function transcribeBassFromUrl(url: string): Promise<BassNote[] | null> {
+export async function transcribeBassFromUrl(url: string): Promise<BassTranscript | null> {
   try {
     const data = await (await fetch(url)).arrayBuffer();
     const decoder = new OfflineAudioContext(1, 1, RENDER_RATE);

@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  type BassNote,
+  type BassTranscript,
   midiName,
+  rhythm,
   STRING_NAMES,
   toTab,
   transcribeBassFromUrl,
@@ -19,14 +20,24 @@ const PX_PER_S = 120;
 const LEAD = 0.25;
 /** height of one string row, px */
 const ROW = 20;
+/** strings area: four rows and a little padding */
+const STAFF = ROW * 4 + 8;
+/** room under the strings for stems and beams */
+const RHYTHM = 24;
+const STEM_TOP = STAFF + 2;
+const BEAM_Y = STAFF + RHYTHM - 5;
+/** gap between a beam and the second beam of sixteenths */
+const BEAM_GAP = 4;
+/** length of a flag on a lone eighth or sixteenth */
+const FLAG = 7;
 
 /** transcriptions by media URL, kept for the session (they are seconds of work) */
-const cache = new Map<string, Promise<BassNote[] | null>>();
+const cache = new Map<string, Promise<BassTranscript | null>>();
 
-type Result = { url: string; notes: BassNote[] | null };
+type Result = { url: string; notes: BassTranscript | null };
 
 /** Transcribes the track's bass once `enabled`; undefined while running. */
-function useBassNotes(track: Track, enabled: boolean): BassNote[] | null | undefined {
+function useBassNotes(track: Track, enabled: boolean): BassTranscript | null | undefined {
   const url = track.kind === "file" ? track.url : undefined;
   const [res, setRes] = useState<Result | null>(null);
   useEffect(() => {
@@ -59,7 +70,9 @@ export function BassTab({ track }: { track: Track }) {
   const isFile = track.kind === "file";
   const notes = useBassNotes(track, open && isFile);
   const pitch = isFile ? clampPitch(track.pitch ?? 0) : 0;
-  const tab = useMemo(() => (notes ? toTab(notes, pitch) : []), [notes, pitch]);
+  const tab = useMemo(() => (notes ? toTab(notes.notes, pitch) : []), [notes, pitch]);
+  // rhythm reads the pitches as recorded: a shift moves every note alike
+  const marks = useMemo(() => (notes ? rhythm(notes.notes, notes.beats) : null), [notes]);
 
   // YouTube's IFrame player exposes no audio, so there is nothing to transcribe
   if (!isFile) return null;
@@ -112,7 +125,7 @@ export function BassTab({ track }: { track: Track }) {
             ) : !tab.length ? (
               <Note>No bass notes found.</Note>
             ) : (
-              <TabView track={track} tab={tab} />
+              <TabView track={track} tab={tab} rhythm={marks!} />
             )}
           </div>
         )}
@@ -121,11 +134,56 @@ export function BassTab({ track }: { track: Track }) {
   );
 }
 
+/**
+ * SVG paths for the rhythm under the tab: a stem per note, the beams that
+ * join eighths and sixteenths of one half-bar group (a flag when a note is
+ * alone in its group), and the bar lines across the strings.
+ */
+function notationPaths(
+  marks: ReturnType<typeof rhythm>["marks"],
+  bars: number[],
+  staffTop: number,
+  staffBottom: number,
+) {
+  const x = (t: number) => Math.round(t * PX_PER_S) + 0.5;
+  let stems = "";
+  let beams = "";
+  for (let i = 0; i < marks.length; i++) {
+    const m = marks[i];
+    stems += `M${x(m.t)} ${STEM_TOP}V${BEAM_Y + 1}`;
+    if (!m.beams) continue;
+    const prev = marks[i - 1];
+    const next = marks[i + 1];
+    const joinNext = next && next.beams && next.group === m.group;
+    const joinPrev = prev && prev.beams && prev.group === m.group;
+    if (joinNext) beams += `M${x(m.t) - 0.5} ${BEAM_Y}H${x(next.t) + 0.5}`;
+    else if (!joinPrev) beams += `M${x(m.t) - 0.5} ${BEAM_Y}h${FLAG}`;
+    if (m.beams === 2) {
+      const y = BEAM_Y - BEAM_GAP;
+      if (joinNext && next.beams === 2) beams += `M${x(m.t) - 0.5} ${y}H${x(next.t) + 0.5}`;
+      else if (!(joinPrev && prev.beams === 2)) {
+        // a lone sixteenth in a beamed group: a stub toward its neighbour
+        beams += joinPrev && !joinNext ? `M${x(m.t) + 0.5} ${y}h${-FLAG}` : `M${x(m.t) - 0.5} ${y}h${FLAG}`;
+      }
+    }
+  }
+  const barPath = bars.map((t) => `M${x(t)} ${staffTop}V${staffBottom}`).join("");
+  return { stems, beams, bars: barPath };
+}
+
 function Note({ children }: { children: React.ReactNode }) {
   return <p className="m-0 py-2 text-[12px] text-muted-3">{children}</p>;
 }
 
-function TabView({ track, tab }: { track: Track; tab: ReturnType<typeof toTab> }) {
+function TabView({
+  track,
+  tab,
+  rhythm: { marks, bars },
+}: {
+  track: Track;
+  tab: ReturnType<typeof toTab>;
+  rhythm: ReturnType<typeof rhythm>;
+}) {
   const viewRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const widthRef = useRef(0);
@@ -160,13 +218,15 @@ function TabView({ track, tab }: { track: Track; tab: ReturnType<typeof toTab> }
     player.setT(Math.max(0, Math.min(track.duration, t)));
   };
 
-  const height = ROW * 4 + 8;
+  const height = STAFF + (marks.length ? RHYTHM : 0);
   const rowY = (string: number) => 4 + (3 - string) * ROW + ROW / 2;
+  const notation = useMemo(() => notationPaths(marks, bars, rowY(3), rowY(0)), [marks, bars]);
+  const width = Math.ceil(track.duration * PX_PER_S) + 40;
 
   return (
     <div className="flex gap-2">
       {/* string names, G on top as tab is read */}
-      <div className="relative w-3 flex-none" style={{ height }}>
+      <div className="relative w-3 flex-none" style={{ height: STAFF }}>
         {[3, 2, 1, 0].map((s) => (
           <span
             key={s}
@@ -189,6 +249,23 @@ function TabView({ track, tab }: { track: Track; tab: ReturnType<typeof toTab> }
           <div key={s} className="absolute inset-x-0 h-px bg-white/12" style={{ top: rowY(s) }} />
         ))}
         <div ref={layerRef} className="absolute left-0 top-0 h-full will-change-transform">
+          {marks.length > 0 && (
+            <svg
+              data-testid="bass-rhythm"
+              data-beams={marks.map((m) => m.beams).join("")}
+              data-groups={new Set(marks.map((m) => m.group)).size}
+              data-bars={bars.length}
+              className="pointer-events-none absolute left-0 top-0"
+              width={width}
+              height={height}
+              fill="none"
+              strokeLinecap="butt"
+            >
+              <path d={notation.bars} stroke="rgba(255,255,255,.28)" strokeWidth={1} />
+              <path d={notation.stems} stroke="rgba(184,191,202,.6)" strokeWidth={1} />
+              <path d={notation.beams} stroke="rgba(184,191,202,.6)" strokeWidth={2} />
+            </svg>
+          )}
           {/* active loop */}
           <div
             className="absolute bottom-0 top-0 border-x border-[rgba(94,234,212,.4)]"
