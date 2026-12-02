@@ -182,7 +182,7 @@ function TabView({ track, tab }: { track: Track; tab: ReturnType<typeof toTab> }
         data-testid="bass-tab"
         onClick={seek}
         title="Click to move the playhead"
-        className="relative min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[8px] bg-field"
+        className="relative min-w-0 flex-1 cursor-pointer overflow-hidden rounded-[8px] bg-[#07080b]"
         style={{ height }}
       >
         {[0, 1, 2, 3].map((s) => (
@@ -191,7 +191,7 @@ function TabView({ track, tab }: { track: Track; tab: ReturnType<typeof toTab> }
         <div ref={layerRef} className="absolute left-0 top-0 h-full will-change-transform">
           {/* active loop */}
           <div
-            className="absolute bottom-0 top-0 border-x border-[rgba(94,234,212,.4)] bg-[rgba(94,234,212,.06)]"
+            className="absolute bottom-0 top-0 border-x border-[rgba(94,234,212,.4)]"
             style={{ left: lp.a * PX_PER_S, width: (lp.b - lp.a) * PX_PER_S }}
           />
           {tab.map((n) => (
@@ -201,7 +201,7 @@ function TabView({ track, tab }: { track: Track; tab: ReturnType<typeof toTab> }
               data-midi={n.midi}
               data-string={n.string}
               title={`${midiName(n.midi)} at ${n.t.toFixed(2)}s`}
-              className={`tno absolute -translate-x-1/2 -translate-y-1/2 rounded-[3px] bg-field px-[2px] text-[11px] font-semibold leading-none ${
+              className={`tno absolute -translate-x-1/2 -translate-y-1/2 rounded-[3px] bg-[#07080b] px-[2px] text-[11px] font-semibold leading-none ${
                 n.t >= lp.a && n.t < lp.b ? "text-accent" : "text-ink-3"
               }`}
               style={{ left: n.t * PX_PER_S, top: rowY(n.string) }}
