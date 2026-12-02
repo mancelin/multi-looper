@@ -33,10 +33,11 @@ test("transcribes a file track's bass line into a tab that follows the playhead"
   await page.getByRole("button", { name: "Raise pitch a semitone" }).click();
   await expect(notes.first()).toHaveAttribute("data-midi", "35");
 
-  // clicking right of the playhead seeks forward
+  // clicking 240 px (a second) right of the playhead seeks there
   const tab = page.getByTestId("bass-tab");
   const box = (await tab.boundingBox())!;
-  await tab.click({ position: { x: box.width * 0.25 + 120, y: box.height / 2 } });
+  const head = (await page.getByTestId("bass-playhead").boundingBox())!;
+  await tab.click({ position: { x: head.x - box.x + 1 + 240, y: box.height / 2 } });
   await expect(page.getByTestId("time")).toHaveText(/^0:0(0\.9[5-9]|1\.0[0-4])/);
 
   // folding hides it again
@@ -69,6 +70,16 @@ test("a driving eighth-note riff keeps every repeated pluck and stays on one str
   await expect(rhythm).toHaveAttribute("data-beams", "1".repeat(32));
   await expect(rhythm).toHaveAttribute("data-groups", "8");
   expect(Number(await rhythm.getAttribute("data-bars"))).toBeGreaterThanOrEqual(4);
+
+  // paged, not scrolled: a seek past the turn point brings the playhead back
+  // near the left, on a fresh page starting at its bar
+  const tab = page.getByTestId("bass-tab");
+  const box = (await tab.boundingBox())!;
+  await tab.click({ position: { x: box.width * 0.9, y: 10 } });
+  await expect
+    .poll(async () => (await page.getByTestId("bass-playhead").boundingBox())!.x - box.x)
+    .toBeLessThan(box.width * 0.5);
+  await expect(page.getByTestId("time")).not.toHaveText(/^0:00\.0/);
 });
 
 test("a short clip with no tempo gets a tab without rhythm notation", async ({ page }) => {

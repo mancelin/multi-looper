@@ -15,11 +15,13 @@ import { activeLoop, type Track } from "@/lib/types";
 import { useUi } from "@/store/ui";
 
 /** horizontal scale of the tab, px per second of track */
-const PX_PER_S = 120;
-/** where the playhead sits across the tab viewport (0 = left edge) */
-const LEAD = 0.25;
+const PX_PER_S = 240;
+/** the page turns once the playhead is this far across the viewport */
+const TURN_AT = 0.8;
+/** room left of the bar a page starts on, seconds */
+const PAGE_LEAD = 0.1;
 /** height of one string row, px */
-const ROW = 20;
+const ROW = 24;
 /** strings area: four rows and a little padding */
 const STAFF = ROW * 4 + 8;
 /** room under the strings for stems and beams */
@@ -186,35 +188,57 @@ function TabView({
 }) {
   const viewRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
   const widthRef = useRef(0);
+  /** track time at the viewport's left edge */
+  const pageRef = useRef<number | null>(null);
   const lp = activeLoop(track);
 
+  // Paged like a printed tab, not scrolled: the notes hold still and the
+  // playhead walks across them, and when it nears the right edge (or jumps
+  // out of view: a seek, a loop wrapping) the page turns to start on the bar
+  // the playhead is in. Moving text can't be read while playing along.
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const place = (t: number) => {
-      if (layerRef.current) {
-        layerRef.current.style.transform = `translateX(${widthRef.current * LEAD - t * PX_PER_S}px)`;
+    const pageStart = (t: number) => {
+      let bar = -Infinity;
+      for (const b of bars) {
+        if (b > t) break;
+        bar = b;
       }
+      const span = widthRef.current / PX_PER_S;
+      // no bar near (a clip without rhythm, or the lead-in): keep a margin
+      return t - bar < span * 0.5 ? bar - PAGE_LEAD : t - span * 0.1;
+    };
+    const place = (t: number, force = false) => {
+      const span = widthRef.current / PX_PER_S;
+      let s0 = pageRef.current;
+      if (force || s0 === null || t < s0 || t > s0 + span * TURN_AT) {
+        s0 = pageStart(t);
+        pageRef.current = s0;
+        if (layerRef.current) layerRef.current.style.transform = `translateX(${-s0 * PX_PER_S}px)`;
+      }
+      if (headRef.current) headRef.current.style.transform = `translateX(${(t - s0) * PX_PER_S}px)`;
     };
     const ro = new ResizeObserver(() => {
       widthRef.current = view.clientWidth;
-      place(player.getT());
+      place(player.getT(), true);
     });
     ro.observe(view);
     widthRef.current = view.clientWidth;
-    place(player.getT());
+    place(player.getT(), true);
     const off = player.onTime((t) => place(t));
     return () => {
       ro.disconnect();
       off();
     };
-  }, [track.id]);
+  }, [track.id, bars]);
 
   const seek = (e: React.MouseEvent) => {
     const r = viewRef.current?.getBoundingClientRect();
-    if (!r) return;
-    const t = player.getT() + (e.clientX - r.left - r.width * LEAD) / PX_PER_S;
+    if (!r || pageRef.current === null) return;
+    const t = pageRef.current + (e.clientX - r.left) / PX_PER_S;
     player.setT(Math.max(0, Math.min(track.duration, t)));
   };
 
@@ -230,7 +254,7 @@ function TabView({
         {[3, 2, 1, 0].map((s) => (
           <span
             key={s}
-            className="tno absolute left-0 -translate-y-1/2 text-[10px] font-semibold text-muted-4"
+            className="tno absolute left-0 -translate-y-1/2 text-[11px] font-semibold text-muted-4"
             style={{ top: rowY(s) }}
           >
             {STRING_NAMES[s]}
@@ -278,7 +302,7 @@ function TabView({
               data-midi={n.midi}
               data-string={n.string}
               title={`${midiName(n.midi)} at ${n.t.toFixed(2)}s`}
-              className={`tno absolute -translate-x-1/2 -translate-y-1/2 rounded-[3px] bg-[#07080b] px-[2px] text-[11px] font-semibold leading-none ${
+              className={`tno absolute -translate-x-1/2 -translate-y-1/2 rounded-[3px] bg-[#07080b] px-[3px] text-[14px] font-bold leading-none ${
                 n.t >= lp.a && n.t < lp.b ? "text-accent" : "text-ink-3"
               }`}
               style={{ left: n.t * PX_PER_S, top: rowY(n.string) }}
@@ -287,10 +311,11 @@ function TabView({
             </span>
           ))}
         </div>
-        {/* fixed playhead */}
+        {/* playhead, walking across the page */}
         <div
-          className="pointer-events-none absolute bottom-0 top-0 w-[2px] bg-playhead shadow-[0_0_8px_rgba(255,180,84,.6)]"
-          style={{ left: `${LEAD * 100}%` }}
+          ref={headRef}
+          data-testid="bass-playhead"
+          className="pointer-events-none absolute bottom-0 left-0 top-0 w-[2px] bg-playhead shadow-[0_0_8px_rgba(255,180,84,.6)] will-change-transform"
         />
       </div>
     </div>
